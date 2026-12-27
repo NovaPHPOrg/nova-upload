@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace nova\plugin\upload;
 
+use ErrorException;
 use nova\framework\core\Context;
 use nova\framework\core\File;
 use nova\framework\core\Logger;
-use nova\framework\exception\ErrorException;
 
 class UploadHandler
 {
@@ -68,9 +68,7 @@ class UploadHandler
 
         // Directory for storing temporary chunks
         $tempDir = $this->uploadDir . 'temp'.DS . $uniqueFileName.DS  ;
-        if (!file_exists($tempDir)) {
-            mkdir($tempDir, 0777, true);
-        }
+        $this->makeDir($tempDir);
 
         // Store the current chunk
         $chunkPath = $tempDir . $chunkIndex;
@@ -99,16 +97,7 @@ class UploadHandler
 
         // Final storage directory
         $dateDir = $this->uploadDir . $year . DS . $month . DS . $day . DS;
-        if (!file_exists($dateDir)) {
-            try {
-                mkdir($dateDir, 0777, true);
-            } catch (ErrorException $e) {
-                // 几个文件同时传完会抢着建当天目录，别的请求先建好了就接着用
-                if (!is_dir($dateDir)) {
-                    throw $e;
-                }
-            }
-        }
+        $this->makeDir($dateDir);
 
         // Move the merged file to the final directory
         $finalPath = $dateDir .$finalName.".{$ext}";
@@ -129,13 +118,30 @@ class UploadHandler
         return $fileModel;
     }
 
+    /**
+     * 逐层建目录。几个文件同时上传会抢着建，别的请求先建好了就接着用。
+     * 不能用 mkdir 的递归参数：中间某层被抢先时它直接报错，后面的层就没建。
+     */
+    private function makeDir(string $dir): void
+    {
+        if (is_dir($dir)) {
+            return;
+        }
+        $this->makeDir(dirname($dir));
+        try {
+            mkdir($dir, 0777);
+        } catch (ErrorException $e) {
+            if (!is_dir($dir)) {
+                throw $e;
+            }
+        }
+    }
+
     public function handleFile($content, $ext): FileModel
     {
         $name = uniqid();
         $tempDir = $this->uploadDir . 'temp'.DS . $name.DS  ;
-        if (!file_exists($tempDir)) {
-            mkdir($tempDir, 0777, true);
-        }
+        $this->makeDir($tempDir);
 
         $filename = "$name.$ext";
         $filepath = $tempDir . $filename;
