@@ -7,6 +7,7 @@ namespace nova\plugin\upload;
 use nova\framework\core\Context;
 use nova\framework\core\File;
 use nova\framework\core\Logger;
+use nova\framework\exception\ErrorException;
 
 class UploadHandler
 {
@@ -99,7 +100,14 @@ class UploadHandler
         // Final storage directory
         $dateDir = $this->uploadDir . $year . DS . $month . DS . $day . DS;
         if (!file_exists($dateDir)) {
-            mkdir($dateDir, 0777, true);
+            try {
+                mkdir($dateDir, 0777, true);
+            } catch (ErrorException $e) {
+                // 几个文件同时传完会抢着建当天目录，别的请求先建好了就接着用
+                if (!is_dir($dateDir)) {
+                    throw $e;
+                }
+            }
         }
 
         // Move the merged file to the final directory
